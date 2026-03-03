@@ -1,6 +1,6 @@
 {
   "configs": [
-    "sample.xml"
+    "eis-security-pocs.xml"
   ],
   "secureProperties": [],
   "supportedJavaVersions": [],
@@ -18,7 +18,7 @@
         "log4j2.xml",
         "sample-private-key.pem",
         "application-types.xml",
-        "sample.xml",
+        "eis-security-pocs.xml",
         "eis_keystore.jks",
         "private-key-pkcs8.pem",
         "sample-public-key.pem"

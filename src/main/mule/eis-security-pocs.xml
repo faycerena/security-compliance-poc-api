@@ -90,23 +90,23 @@ var hmacBinary = fromHex(hmacHex)
 		<http:listener doc:name="HTTP Listener /aes" doc:id="f7b12b41-0d76-4e75-bc1f-1a8d47b70efc" config-ref="HTTP_Listener_config" path="/aes" />
 		<set-variable value='#[%dw 2.0&#10;output application/java&#10;&#10;&#10;fun generateString(n: Number) =&#10;   do {&#10;       var x = ("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz@#\$%^&amp;*()") splitBy ""&#10;       ---&#10;       0 to (n-1) reduce ((item, acc="") -&gt; acc ++ x[floor(random() * sizeOf(x))])&#10;   }&#10;&#10;&#10;---&#10;generateString(32)]' doc:name="Set currentKey" doc:id="2721915d-64bf-4dfa-8e2a-df5c4b657a39" variableName="currentKey" />
 		<logger level="INFO" doc:name="Log Key" doc:id="da7cd561-8db2-4ffe-b1ac-c81e663c73d2" message="temp key #[vars.currentKey]" />
-		<java:invoke-static method="encrypt(java.lang.String,java.lang.String)" doc:name="java encrypt" doc:id="cb5bdcd6-ea2b-4934-a37e-f6033bca9e5e" class="ph.eis.acc.common.util.AES" >
+		<java:invoke-static doc:name="java AES encrypt" doc:id="cb5bdcd6-ea2b-4934-a37e-f6033bca9e5e" class="ph.eis.acc.common.util.JwsCryptoUtil" method="aesEncrypt(java.lang.String,java.lang.String)">
 			<java:args ><![CDATA[#[{
     'arg0': write(payload, "application/json") as String,
     'arg1': vars.currentKey as String
 }]]]></java:args>
 		</java:invoke-static>
 		<logger level="INFO" doc:name="Logger" doc:id="9a5c8584-d998-427b-82d9-768935762c3c" message="encrypted JSON: #[payload]" />
-		<java:invoke-static method="decrypt(java.lang.String,java.lang.String)" doc:name="java decrypt" doc:id="5ce102a0-a614-4ee3-8995-d0c7a91f4c79" class="ph.eis.acc.common.util.AES" >
+		<java:invoke-static method="aesDecrypt(java.lang.String,java.lang.String)" doc:name="Common decryption" doc:id="5ce102a0-a614-4ee3-8995-d0c7a91f4c79" class="ph.eis.acc.common.util.JwsCryptoUtil" >
 			<java:args ><![CDATA[#[{
     'arg0': payload,
     'arg1': vars.currentKey
 }]]]></java:args>
 		</java:invoke-static>
 	</flow>
-	<flow name="jws-signature-invoice-isuance" doc:id="d5cb3368-c314-4f80-a796-1fac48a95465" >
+	<!-- [STUDIO:"jws-signature-invoice-isuance"]<flow name="jws-signature-invoice-isuance" doc:id="d5cb3368-c314-4f80-a796-1fac48a95465" >
 		<http:listener doc:name="HTTP Listener /jws" doc:id="0bce8bbd-0328-4517-a297-42b805bd4b70" config-ref="HTTP_Listener_config" path="/jws" />
-		<set-variable value="#[(trim(readUrl('classpath://private-key-pkcs8.pem', 'text/plain') as String)) replace /\r\n|\r/ with &quot;\n&quot;]" doc:name="privateKey" doc:id="35491fe4-d64d-446d-a8af-cdba2d97bc08" variableName="privateKey"/>
+		<set-variable value='#[%dw 2.0&#10;output application/java&#10;var privateKey = trim(&#10;    readUrl("classpath://private-key-pkcs8.pem", "text/plain") as String&#10;        replace /\r\n|\r/ with "\n"&#10;        replace /&#45;&#45;&#45;&#45;-BEGIN (.*)&#45;&#45;&#45;&#45;-/ with ""&#10;        replace /&#45;&#45;&#45;&#45;-END (.*)&#45;&#45;&#45;&#45;-/ with ""&#10;        replace /\s/ with ""&#10;)&#10;&#45;&#45;-&#10;privateKey&#93;' doc:name="privateKey" doc:id="35491fe4-d64d-446d-a8af-cdba2d97bc08" variableName="privateKey"/>
 		<ee:transform doc:name="Validate Key" doc:id="0da7498c-498c-4c25-806d-04b7b1b98d05" >
 			<ee:message >
 			</ee:message>
@@ -114,36 +114,75 @@ var hmacBinary = fromHex(hmacHex)
 				<ee:set-variable variableName="keyValidation" ><![CDATA[%dw 2.0
 output application/json
 var privateKey = vars.privateKey
----
+&#45;&#45;-
 {
-    keyStart: privateKey[0 to 30],
-    keyEnd: privateKey[-30 to -1],
+    keyStart: privateKey[0 to 30&#93;,
+    keyEnd: privateKey[-30 to -1&#93;,
     payloadType: payload match {
         case is Object -> "Object"
         else -> "Other"
     }
-}]]></ee:set-variable>
+}&#93;&#93;></ee:set-variable>
 			</ee:variables>
 		</ee:transform>
-		<logger level="INFO" doc:name="Log Validation" doc:id="23b46ed3-ec9b-46cf-8dab-c2ff15517ec4" message="#[vars.keyValidation]"/>
+		<logger level="INFO" doc:name="Log Validation" doc:id="23b46ed3-ec9b-46cf-8dab-c2ff15517ec4" message="#[vars.keyValidation&#93;"/>
 		<ee:transform doc:name="JWS Signature" doc:id="d81d6f45-176a-4676-a642-cb15f604e8a6" >
 			<ee:message >
 				<ee:set-payload ><![CDATA[%dw 2.0
 import * from jwt::RSA
 output application/java
 var privateKey = vars.privateKey
----
+&#45;&#45;-
 JWT(
-    {
-        "alg": "RS256",                  // JWT header algorithm
-        "kid": vars.keyId default "TEST-KEY-01"
+    { 
+      alg: "RS256",
+      typ: "JWT",
+      kid: "0123456789"
     },
-    payload,                            // Pass Object directly
-    privateKey,                    // PEM string
-    "SHA256withRSA"                     // JCE signature algorithm
-)]]></ee:set-payload>
+    payload,
+    privateKey,
+    "RS256"
+)&#93;&#93;></ee:set-payload>
 			</ee:message>
 		</ee:transform>
-		<logger level="INFO" doc:name="Log JWS Signed payload" doc:id="f454e045-4ac7-4735-9d7e-e0fd8e435729" message="JWS Signature #[payload]"/>
+		<logger level="INFO" doc:name="Log JWS Signed payload" doc:id="f454e045-4ac7-4735-9d7e-e0fd8e435729" message="JWS Signature #[payload&#93;"/>
+	</flow> [STUDIO] -->
+	<flow name="jws-signature-encryption-java-module" doc:id="32700517-7c7e-47ee-9bb4-796eecefee36" >
+		<http:listener doc:name="HTTP Listener /jws/java" doc:id="eaf394dc-21cc-4168-a8ea-e432e2b0ce2d" config-ref="HTTP_Listener_config" path="/jws/java" />
+		<set-variable value='#[%dw 2.0&#10;output application/java&#10;var privateKey = trim(&#10;    readUrl("classpath://private-key-pkcs8.pem", "text/plain") as String&#10;        replace /\r\n|\r/ with "\n"&#10;        replace /-----BEGIN (.*)-----/ with ""&#10;        replace /-----END (.*)-----/ with ""&#10;        replace /\s/ with ""&#10;)&#10;---&#10;privateKey]' doc:name="privateKey" doc:id="4db9361a-f94e-40fb-8488-2e97f6973ea8" variableName="privateKey" />
+		<ee:transform doc:name="sessionKey" doc:id="0f972951-12ea-447e-8499-d50c447a8c9b">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="sessionKey" ><![CDATA[%dw 2.0
+output application/java
+
+
+fun generateString(n: Number) =
+   do {
+       var x = ("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz@#\$%^&*()") splitBy ""
+       ---
+       0 to (n-1) reduce ((item, acc="") -> acc ++ x[floor(random() * sizeOf(x))])
+   }
+
+
+---
+generateString(32)]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<java:invoke-static doc:name="Generate digitally signed JWS file" doc:id="865b5069-7a4a-4ad3-96ab-28ec3d902a99" class="ph.eis.acc.common.util.JwsCryptoUtil" method="signJws(java.lang.String,java.lang.String,java.lang.String)">
+			<java:args ><![CDATA[#[{
+    'arg0': "0123456789",
+    'arg1': vars.privateKey as String,
+    'arg2': payload
+}]]]></java:args>
+		</java:invoke-static>
+		<logger level="INFO" doc:name="Log signed JWS" doc:id="af7947b1-43ff-4d2e-b967-59030c44b228" message="Payload of digitally signed JWS file #[payload]"/>
+		<java:invoke-static method="encryptJws(java.lang.String,java.lang.String)" doc:name="JWS encryption" doc:id="6a8a1bee-a197-491e-9272-220e8dfb6b65" class="ph.eis.acc.common.util.JwsCryptoUtil" >
+			<java:args ><![CDATA[#[{
+    'arg0': payload,
+    'arg1': vars.sessionKey
+}]]]></java:args>
+		</java:invoke-static>
+		<logger level="INFO" doc:name="Log JWS encryption" doc:id="42415814-6b8b-4e76-b3d3-c7e7b5d00d21" message="Payload of JWS encryption #[payload]" />
 	</flow>
 </mule>
