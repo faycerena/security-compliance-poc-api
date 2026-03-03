@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<mule xmlns:java="http://www.mulesoft.org/schema/mule/java"
+<mule xmlns:file="http://www.mulesoft.org/schema/mule/file"
+	xmlns:java="http://www.mulesoft.org/schema/mule/java"
 	xmlns:http="http://www.mulesoft.org/schema/mule/http"
 	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
 	xmlns:crypto="http://www.mulesoft.org/schema/mule/crypto"
 	xmlns="http://www.mulesoft.org/schema/mule/core"
-	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
-	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
 http://www.mulesoft.org/schema/mule/crypto http://www.mulesoft.org/schema/mule/crypto/current/mule-crypto.xsd
 http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
 http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
-http://www.mulesoft.org/schema/mule/java http://www.mulesoft.org/schema/mule/java/current/mule-java.xsd">
+http://www.mulesoft.org/schema/mule/java http://www.mulesoft.org/schema/mule/java/current/mule-java.xsd
+http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd">
 	<crypto:jce-config name="Crypto_Jce" type="JKS"
 		doc:name="Crypto Jce" doc:id="fc18af2a-52fa-497a-9b76-da6234aa603c"
 		keystore="eis_keystore.jks" password="changeit">
@@ -102,5 +103,47 @@ var hmacBinary = fromHex(hmacHex)
     'arg1': vars.currentKey
 }]]]></java:args>
 		</java:invoke-static>
+	</flow>
+	<flow name="jws-signature-invoice-isuance" doc:id="d5cb3368-c314-4f80-a796-1fac48a95465" >
+		<http:listener doc:name="HTTP Listener /jws" doc:id="0bce8bbd-0328-4517-a297-42b805bd4b70" config-ref="HTTP_Listener_config" path="/jws" />
+		<set-variable value="#[(trim(readUrl('classpath://private-key-pkcs8.pem', 'text/plain') as String)) replace /\r\n|\r/ with &quot;\n&quot;]" doc:name="privateKey" doc:id="35491fe4-d64d-446d-a8af-cdba2d97bc08" variableName="privateKey"/>
+		<ee:transform doc:name="Validate Key" doc:id="0da7498c-498c-4c25-806d-04b7b1b98d05" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="keyValidation" ><![CDATA[%dw 2.0
+output application/json
+var privateKey = vars.privateKey
+---
+{
+    keyStart: privateKey[0 to 30],
+    keyEnd: privateKey[-30 to -1],
+    payloadType: payload match {
+        case is Object -> "Object"
+        else -> "Other"
+    }
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Log Validation" doc:id="23b46ed3-ec9b-46cf-8dab-c2ff15517ec4" message="#[vars.keyValidation]"/>
+		<ee:transform doc:name="JWS Signature" doc:id="d81d6f45-176a-4676-a642-cb15f604e8a6" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+import * from jwt::RSA
+output application/java
+var privateKey = vars.privateKey
+---
+JWT(
+    {
+        "alg": "RS256",                  // JWT header algorithm
+        "kid": vars.keyId default "TEST-KEY-01"
+    },
+    payload,                            // Pass Object directly
+    privateKey,                    // PEM string
+    "SHA256withRSA"                     // JCE signature algorithm
+)]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Log JWS Signed payload" doc:id="f454e045-4ac7-4735-9d7e-e0fd8e435729" message="JWS Signature #[payload]"/>
 	</flow>
 </mule>

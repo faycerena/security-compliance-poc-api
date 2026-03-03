@@ -16,9 +16,12 @@
       ],
       "exportedResources": [
         "log4j2.xml",
+        "sample-private-key.pem",
         "application-types.xml",
         "sample.xml",
-        "eis_keystore.jks"
+        "eis_keystore.jks",
+        "private-key-pkcs8.pem",
+        "sample-public-key.pem"
       ]
     }
   },
